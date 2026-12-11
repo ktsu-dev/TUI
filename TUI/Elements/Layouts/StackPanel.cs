@@ -138,6 +138,9 @@ public class StackPanel : UIContainerBase
 		CollapseAll(unplaced);
 	}
 
+	private protected override bool CanRouteInputTo(IUIElement child) =>
+		base.CanRouteInputTo(child) && !child.Dimensions.IsEmpty;
+
 	private static void CollapseAll(IEnumerable<IUIElement> children)
 	{
 		foreach (IUIElement child in children)
