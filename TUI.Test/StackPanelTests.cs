@@ -567,6 +567,42 @@ public sealed class StackPanelTests
 		Assert.AreEqual(new Dimensions(5, 2), panel.CalculateRequiredDimensions(5));
 	}
 
+	[TestMethod]
+	[DataRow(30, 1, 3)]
+	[DataRow(20, 1, 3)]
+	[DataRow(30, 2, 26)]
+	public void HorizontalStackMeasuresOnlyVerticalRowsThatFit(int width, int height, int nextColumn)
+	{
+		StackPanel column = [new TextElement("ab"), new TextElement("a much longer second line")];
+		TextElement next = new("NEXT");
+		StackPanel row = [column, next];
+		row.Orientation = Orientation.Horizontal;
+		row.Spacing = 1;
+		row.Dimensions = new Dimensions(width, height);
+		row.ArrangeChildren();
+		Assert.AreEqual(nextColumn, next.Position.X);
+		Assert.IsFalse(next.Dimensions.IsEmpty);
+	}
+
+	[TestMethod]
+	public void HorizontalStackRespectsNestedSubclassMeasurement()
+	{
+		StackPanel column = new FixedWidthStackPanel { new TextElement("ab") };
+		TextElement next = new("NEXT");
+		StackPanel row = [column, next];
+		row.Orientation = Orientation.Horizontal;
+		row.Spacing = 1;
+		row.Dimensions = new Dimensions(30, 1);
+		row.ArrangeChildren();
+		Assert.AreEqual(11, next.Position.X);
+	}
+
+	private sealed class FixedWidthStackPanel : StackPanel
+	{
+		public override Dimensions CalculateRequiredDimensions(int availableWidth) => new(10, 1);
+	}
+
+
 	/// <summary>
 	/// Tests that elements whose size does not depend on their width, including ones that implement
 	/// IUIElement directly, are measured and placed the same as before the width-aware measure.
