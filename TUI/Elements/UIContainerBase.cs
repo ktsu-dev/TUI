@@ -135,7 +135,7 @@ public abstract class UIContainerBase : UIElementBase, IUIContainer, IEnumerable
 		// Let children handle input first (reverse order for top-most first)
 		foreach (IUIElement child in _children.Reverse<IUIElement>())
 		{
-			if (child.IsVisible && child.HandleInput(input))
+			if (CanRouteInputTo(child) && child.HandleInput(input))
 			{
 				return true;
 			}
@@ -144,6 +144,8 @@ public abstract class UIContainerBase : UIElementBase, IUIContainer, IEnumerable
 		// If no child handled it, let the container handle it
 		return base.HandleInput(input);
 	}
+
+	private protected virtual bool CanRouteInputTo(IUIElement child) => child.IsVisible;
 
 	/// <inheritdoc />
 	protected override Dimensions OnCalculateRequiredDimensions()

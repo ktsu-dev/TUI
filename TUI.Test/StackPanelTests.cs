@@ -301,6 +301,33 @@ public sealed class StackPanelTests
 		child.Verify(c => c.HandleInput(It.IsAny<InputResult>()), Times.Never);
 	}
 
+	[TestMethod]
+	public void StackPanelRoutesInputOnlyToChildrenThatFit()
+	{
+		int handledBy = 0;
+		StackPanel panel = [new KeyConsumer(() => handledBy = 1), new KeyConsumer(() => handledBy = 2),
+			new KeyConsumer(() => handledBy = 3), new KeyConsumer(() => handledBy = 4)];
+
+		panel.Dimensions = new Dimensions(20, 2);
+		panel.ArrangeChildren();
+		Assert.IsTrue(panel.HandleInput(InputResult.FromKey(ConsoleKey.Enter)));
+		Assert.AreEqual(2, handledBy);
+
+		panel.Dimensions = new Dimensions(20, 4);
+		panel.ArrangeChildren();
+		Assert.IsTrue(panel.HandleInput(InputResult.FromKey(ConsoleKey.Enter)));
+		Assert.AreEqual(4, handledBy);
+	}
+
+	private sealed class KeyConsumer(Action consume) : TextElement("key")
+	{
+		protected override bool OnHandleInput(InputResult input)
+		{
+			consume();
+			return true;
+		}
+	}
+
 	/// <summary>
 	/// Tests that StackPanel handles input by checking children in reverse order
 	/// </summary>
@@ -316,6 +343,9 @@ public sealed class StackPanelTests
 		mockChild1.Setup(c => c.IsVisible).Returns(true);
 		mockChild2.Setup(c => c.HandleInput(It.IsAny<InputResult>())).Returns(true);
 		mockChild2.Setup(c => c.IsVisible).Returns(true);
+
+		mockChild1.SetupGet(c => c.Dimensions).Returns(new Dimensions(1, 1));
+		mockChild2.SetupGet(c => c.Dimensions).Returns(new Dimensions(1, 1));
 
 		stackPanel.AddChild(mockChild1.Object);
 		stackPanel.AddChild(mockChild2.Object);
@@ -349,6 +379,9 @@ public sealed class StackPanelTests
 		mockChild1.Setup(c => c.IsVisible).Returns(true);
 		mockChild2.Setup(c => c.HandleInput(It.IsAny<InputResult>())).Returns(false);
 		mockChild2.Setup(c => c.IsVisible).Returns(true);
+
+		mockChild1.SetupGet(c => c.Dimensions).Returns(new Dimensions(1, 1));
+		mockChild2.SetupGet(c => c.Dimensions).Returns(new Dimensions(1, 1));
 
 		stackPanel.AddChild(mockChild1.Object);
 		stackPanel.AddChild(mockChild2.Object);
