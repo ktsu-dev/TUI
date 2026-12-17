@@ -96,7 +96,9 @@ public class StackPanel : UIContainerBase
 			// needs this to report one row per wrapped line (ktsu-dev/TUI#131, ktsu-dev/TUI#161).
 			Dimensions childDimensions = Orientation == Orientation.Vertical
 				? child.CalculateRequiredDimensions(contentArea.Width)
-				: child.CalculateRequiredDimensions(contentArea.Width - currentOffset);
+				: child is StackPanel { Orientation: Orientation.Vertical } nested && nested.GetType() == typeof(StackPanel)
+					? nested.MeasureWithinHeight(contentArea.Width - currentOffset, contentArea.Height)
+					: child.CalculateRequiredDimensions(contentArea.Width - currentOffset);
 
 			if (Orientation == Orientation.Vertical)
 			{
@@ -152,7 +154,16 @@ public class StackPanel : UIContainerBase
 	/// <inheritdoc />
 	protected override Dimensions OnCalculateRequiredDimensionsForChildren(int availableWidth) => CalculateRequiredDimensionsForChildren(availableWidth);
 
-	private Dimensions CalculateRequiredDimensionsForChildren(int? availableWidth)
+	private Dimensions MeasureWithinHeight(int width, int height)
+	{
+		int contentWidth = width - Padding.Horizontal;
+		int contentHeight = height - Padding.Vertical;
+		return contentWidth <= 0 || contentHeight <= 0
+			? Dimensions.Empty.WithPadding(Padding)
+			: CalculateRequiredDimensionsForChildren(contentWidth, contentHeight).WithPadding(Padding);
+	}
+
+	private Dimensions CalculateRequiredDimensionsForChildren(int? availableWidth, int? availableHeight = null)
 	{
 		if (Children.Count == 0)
 		{
@@ -172,7 +183,8 @@ public class StackPanel : UIContainerBase
 		{
 			// A horizontal child that starts where the width has run out is collapsed when arranged,
 			// so it adds neither width nor height, matching the arrange pass's break (ktsu-dev/TUI#224).
-			if (Orientation == Orientation.Horizontal && availableWidth is int limit && consumedWidth >= limit)
+			if ((Orientation == Orientation.Horizontal && availableWidth is int limit && consumedWidth >= limit)
+				|| (Orientation == Orientation.Vertical && availableHeight is int height && totalHeight + measuredChildren * Spacing >= height))
 			{
 				break;
 			}
