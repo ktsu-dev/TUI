@@ -1,6 +1,6 @@
-## v2.1.1-pre.4 (prerelease)
+## v2.1.1 (patch)
 
-Changes since v2.1.1-pre.3:
+Changes since v2.1.0:
 
-- Bump the microsoft group with 1 update (dependabot[bot])
+- Skip collapsed StackPanel children during input routing ([@ImmortalWhiteIsBack](https://github.com/ImmortalWhiteIsBack))
 
