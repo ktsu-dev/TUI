@@ -3,6 +3,7 @@
 namespace ktsu.TUI.Test;
 
 using ktsu.TUI.Core.Contracts;
+using ktsu.TUI.Core.Elements.Layouts;
 using ktsu.TUI.Core.Elements.Primitives;
 using ktsu.TUI.Core.Models;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -292,7 +293,7 @@ public sealed class BorderElementTests
 		mockChild.Setup(c => c.HandleInput(It.IsAny<InputResult>())).Returns(true);
 		mockChild.Setup(c => c.IsVisible).Returns(true);
 		BorderElement borderElement = new()
-		{ Child = mockChild.Object };
+		{ Child = mockChild.Object, Dimensions = new Dimensions(10, 5) };
 		InputResult input = new()
 		{ Key = ConsoleKey.Enter, Modifiers = InputModifiers.None };
 
@@ -354,5 +355,89 @@ public sealed class BorderElementTests
 
 		// Assert
 		Assert.AreEqual(new Dimensions(2, 2), required);
+	}
+
+	/// <summary>
+	/// A border squeezed to 1 or 2 rows has no content area, so it routes no input to its child,
+	/// which is never drawn (ktsu-dev/TUI#278).
+	/// </summary>
+	[TestMethod]
+	[DataRow(1)]
+	[DataRow(2)]
+	public void BorderWithNoContentRowsRoutesNoInputToChild(int height)
+	{
+		bool consumed = false;
+		BorderElement border = new() { Child = new KeyConsumer(() => consumed = true), Dimensions = new Dimensions(20, height) };
+		border.ArrangeChildren();
+
+		Assert.IsFalse(border.HandleInput(InputResult.FromKey(ConsoleKey.Enter)));
+		Assert.IsFalse(consumed);
+	}
+
+	/// <summary>
+	/// A border with a content row routes input to its child, even an empty input element.
+	/// </summary>
+	[TestMethod]
+	public void BorderWithAContentRowRoutesInputToEmptyChild()
+	{
+		InputField field = new();
+		BorderElement border = new() { Child = field, Dimensions = new Dimensions(20, 3) };
+		border.ArrangeChildren();
+
+		Assert.IsTrue(border.HandleInput(InputResult.FromCharacter('a')));
+		Assert.AreEqual("a", field.Text);
+	}
+
+	/// <summary>
+	/// The issue's repro: a bordered section a StackPanel clips to one row no longer takes a key
+	/// before the elements on screen.
+	/// </summary>
+	[TestMethod]
+	public void ClippedBorderInStackPanelLeavesTheKeyForItsSiblings()
+	{
+		bool hiddenConsumed = false;
+		bool siblingConsumed = false;
+		BorderElement border = new() { Child = new KeyConsumer(() => hiddenConsumed = true) };
+		StackPanel panel = [new SiblingConsumer(() => siblingConsumed = true), border];
+		panel.Dimensions = new Dimensions(20, 5);
+		panel.ArrangeChildren();
+		border.ArrangeChildren();
+
+		Assert.AreEqual(1, border.Dimensions.Height);
+		Assert.IsTrue(panel.HandleInput(InputResult.FromKey(ConsoleKey.Enter)));
+		Assert.IsFalse(hiddenConsumed);
+		Assert.IsTrue(siblingConsumed);
+	}
+
+	private sealed class KeyConsumer(Action consume) : TextElement("key")
+	{
+		protected override bool OnHandleInput(InputResult input)
+		{
+			consume();
+			return true;
+		}
+	}
+
+	private sealed class SiblingConsumer(Action consume) : TextElement("a\nb\nc\nd")
+	{
+		protected override bool OnHandleInput(InputResult input)
+		{
+			consume();
+			return true;
+		}
+	}
+
+	private sealed class InputField : TextElement
+	{
+		protected override bool OnHandleInput(InputResult input)
+		{
+			if (input.Character is char c)
+			{
+				Text += c;
+				return true;
+			}
+
+			return false;
+		}
 	}
 }
