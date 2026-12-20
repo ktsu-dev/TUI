@@ -319,6 +319,67 @@ public sealed class StackPanelTests
 		Assert.AreEqual(4, handledBy);
 	}
 
+	/// <summary>
+	/// An empty input element the panel placed with zero rows still receives a typed character, so
+	/// the user can type its first character (ktsu-dev/TUI#277).
+	/// </summary>
+	[TestMethod]
+	public void VerticalStackPanelRoutesInputToEmptyChildThatFits()
+	{
+		InputField field = new();
+		StackPanel panel = [new TextElement("Name:"), field];
+		panel.Dimensions = new Dimensions(20, 5);
+		panel.ArrangeChildren();
+
+		Assert.IsTrue(panel.HandleInput(InputResult.FromCharacter('a')));
+		Assert.AreEqual("a", field.Text);
+	}
+
+	/// <summary>
+	/// The horizontal counterpart of <see cref="VerticalStackPanelRoutesInputToEmptyChildThatFits"/>.
+	/// </summary>
+	[TestMethod]
+	public void HorizontalStackPanelRoutesInputToEmptyChildThatFits()
+	{
+		InputField field = new();
+		StackPanel panel = [new TextElement("Name:"), field];
+		panel.Orientation = Orientation.Horizontal;
+		panel.Dimensions = new Dimensions(20, 5);
+		panel.ArrangeChildren();
+
+		Assert.IsTrue(panel.HandleInput(InputResult.FromCharacter('a')));
+		Assert.AreEqual("a", field.Text);
+	}
+
+	/// <summary>
+	/// An empty input element left out because the panel ran out of room still gets no input.
+	/// </summary>
+	[TestMethod]
+	public void StackPanelRoutesNoInputToEmptyChildThatDidNotFit()
+	{
+		InputField field = new();
+		StackPanel panel = [new TextElement("a\nb"), field];
+		panel.Dimensions = new Dimensions(20, 2);
+		panel.ArrangeChildren();
+
+		Assert.IsFalse(panel.HandleInput(InputResult.FromCharacter('a')));
+		Assert.AreEqual(string.Empty, field.Text);
+	}
+
+	private sealed class InputField : TextElement
+	{
+		protected override bool OnHandleInput(InputResult input)
+		{
+			if (input.Character is char c)
+			{
+				Text += c;
+				return true;
+			}
+
+			return false;
+		}
+	}
+
 	private sealed class KeyConsumer(Action consume) : TextElement("key")
 	{
 		protected override bool OnHandleInput(InputResult input)
@@ -349,6 +410,10 @@ public sealed class StackPanelTests
 
 		stackPanel.AddChild(mockChild1.Object);
 		stackPanel.AddChild(mockChild2.Object);
+
+		// Give the panel room, so the arrange places both children rather than collapsing them.
+		stackPanel.Dimensions = new Dimensions(10, 10);
+		stackPanel.ArrangeChildren();
 
 		InputResult input = new()
 		{ Key = ConsoleKey.Enter, Modifiers = InputModifiers.None };
@@ -385,6 +450,10 @@ public sealed class StackPanelTests
 
 		stackPanel.AddChild(mockChild1.Object);
 		stackPanel.AddChild(mockChild2.Object);
+
+		// Give the panel room, so the arrange places both children rather than collapsing them.
+		stackPanel.Dimensions = new Dimensions(10, 10);
+		stackPanel.ArrangeChildren();
 
 		InputResult input = new()
 		{ Key = ConsoleKey.Enter, Modifiers = InputModifiers.None };

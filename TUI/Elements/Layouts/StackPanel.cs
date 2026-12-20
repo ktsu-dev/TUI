@@ -11,6 +11,14 @@ using ktsu.TUI.Core.Models;
 public class StackPanel : UIContainerBase
 {
 	/// <summary>
+	/// The children the last arrange gave no space because they did not fit. They are not drawn,
+	/// so they are offered no input (ktsu-dev/TUI#193). A child the panel placed but that measured
+	/// zero along the stacking axis, such as an empty input field, is not in this set and still gets
+	/// input (ktsu-dev/TUI#277).
+	/// </summary>
+	private readonly HashSet<IUIElement> collapsed = new(ReferenceEqualityComparer.Instance);
+
+	/// <summary>
 	/// Gets or sets the orientation of the stack
 	/// </summary>
 	public Orientation Orientation
@@ -68,6 +76,7 @@ public class StackPanel : UIContainerBase
 	{
 		Dimensions contentArea = GetContentArea();
 		Position contentPosition = GetContentPosition();
+		collapsed.Clear();
 
 		if (Children.Count == 0)
 		{
@@ -139,13 +148,14 @@ public class StackPanel : UIContainerBase
 	}
 
 	private protected override bool CanRouteInputTo(IUIElement child) =>
-		base.CanRouteInputTo(child) && !child.Dimensions.IsEmpty;
+		base.CanRouteInputTo(child) && !collapsed.Contains(child);
 
-	private static void CollapseAll(IEnumerable<IUIElement> children)
+	private void CollapseAll(IEnumerable<IUIElement> children)
 	{
 		foreach (IUIElement child in children)
 		{
 			child.Dimensions = Dimensions.Empty;
+			collapsed.Add(child);
 		}
 	}
 
