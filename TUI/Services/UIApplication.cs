@@ -89,6 +89,9 @@ public class UIApplication(IConsoleProvider consoleProvider, ILogger<UIApplicati
 	private static readonly Action<ILogger, int, int, Exception?> LogConsoleResized =
 		LoggerMessage.Define<int, int>(LogLevel.Debug, new EventId(18, nameof(LogConsoleResized)), "Console resized to {Width}x{Height}, re-arranging the layout");
 
+	private static readonly Action<ILogger, Exception?> LogPostedActionError =
+		LoggerMessage.Define(LogLevel.Error, new EventId(19, nameof(LogPostedActionError)), "An action posted to the UI application failed");
+
 	/// <summary>
 	/// Gets the source of process interrupt signals that shuts the application down
 	/// </summary>
@@ -318,7 +321,9 @@ public class UIApplication(IConsoleProvider consoleProvider, ILogger<UIApplicati
 	/// at the start of the next <see cref="Render"/>. An action posted while a pass runs its posted
 	/// actions, including one that posts its own next step, runs in the pass after, so a
 	/// self-re-posting action runs once per pass and every pass draws (ktsu-dev/TUI#229). An
-	/// exception an action throws propagates as one thrown while handling input would.
+	/// <see cref="InvalidOperationException"/> or <see cref="ArgumentException"/> an action throws
+	/// is logged and the run carries on, as for an input handler, and the actions posted after it
+	/// still run (ktsu-dev/TUI#230). Any other exception propagates and ends the run.
 	/// </para>
 	/// </remarks>
 	/// <param name="action">The change to make</param>
@@ -337,12 +342,43 @@ public class UIApplication(IConsoleProvider consoleProvider, ILogger<UIApplicati
 	/// step, such as a spinner or a polling refresh, never let the pass reach drawing or the run
 	/// loop reach its cancellation token (ktsu-dev/TUI#229). Anything posted from here on waits for
 	/// the next pass, which <see cref="RequestRenderForPendingPosts"/> makes sure is requested.
+	/// <para>
+	/// An <see cref="InvalidOperationException"/> or <see cref="ArgumentException"/> an action
+	/// throws, such as a second <c>AddChild</c> on a <c>BorderElement</c>, is logged and the
+	/// actions behind it still run, as the same exception from an input handler is logged and the
+	/// run carries on. Left to propagate, it reached the run loop during a render pass and ended
+	/// the run, where it once counted as a failed read instead (ktsu-dev/TUI#230). Nothing has been
+	/// cleared or drawn yet, so the screen is not left half drawn. Any other exception propagates.
+	/// </para>
 	/// </remarks>
 	private void RunPostedActions()
 	{
 		for (int remaining = _posted.Count; remaining > 0 && _posted.TryDequeue(out Action? action); remaining--)
 		{
-			action();
+			try
+			{
+				action();
+			}
+			catch (InvalidOperationException ex)
+			{
+				LogPostedActionFailure(ex);
+			}
+			catch (ArgumentException ex)
+			{
+				LogPostedActionFailure(ex);
+			}
+		}
+	}
+
+	/// <summary>
+	/// Logs a recoverable failure from a posted action
+	/// </summary>
+	/// <param name="ex">The failure</param>
+	private void LogPostedActionFailure(Exception ex)
+	{
+		if (_logger != null)
+		{
+			LogPostedActionError(_logger, ex);
 		}
 	}
 

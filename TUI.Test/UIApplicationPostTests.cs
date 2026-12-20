@@ -212,6 +212,58 @@ public sealed class UIApplicationPostTests
 	}
 
 	/// <summary>
+	/// Posted actions that throw the recoverable exceptions an input handler may throw are logged,
+	/// the actions behind them still run, and the run keeps going, however many there are.
+	/// </summary>
+	/// <remarks>
+	/// The exception reached the run loop during a render pass and ended the run. Before the loop
+	/// let render failures end the run, it counted as a failed read, so ten of them did instead
+	/// (ktsu-dev/TUI#230).
+	/// </remarks>
+	[TestMethod]
+	public async Task FailingPostedActionsAreLoggedAndTheRunKeepsGoing()
+	{
+		// Arrange
+		const int Failures = UIApplication.MaxConsecutiveReadFailures * 2;
+		BlockingConsoleProvider provider = new();
+		RecordingLogger logger = new();
+		StackPanel root = [];
+		BorderElement border = new() { Child = new TextElement("a") };
+		root.AddChild(border);
+		UIApplication app = new(provider, logger) { RootElement = root, ResizePollInterval = PollInterval };
+		Task run = app.RunAsync(TestContext.CancellationToken);
+		await AssertCompletesAsync(provider.ReadStarted, "The application should start waiting for input").ConfigureAwait(false);
+		int ranAfterFailure = 0;
+		TaskCompletionSource lastRan = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+		// Act
+		for (int i = 0; i < Failures; i++)
+		{
+			bool last = i == Failures - 1;
+			app.Post(() => border.AddChild(new TextElement("b")));
+			app.Post(() => throw new ArgumentException("A posted action rejected its argument."));
+			app.Post(() =>
+			{
+				ranAfterFailure++;
+				if (last)
+				{
+					lastRan.SetResult();
+				}
+			});
+			await Task.Delay(PollInterval * 5, TestContext.CancellationToken).ConfigureAwait(false);
+		}
+
+		// Assert
+		await AssertCompletesAsync(lastRan.Task, "Actions posted after failing ones should still run").ConfigureAwait(false);
+		Assert.AreEqual(Failures, ranAfterFailure);
+		Assert.IsFalse(run.IsCompleted, $"Failing posted actions should not end the run, which is {run.Status}: {run.Exception}");
+		Assert.HasCount(Failures * 2, logger.Messages.Where(m => m.Contains("posted", StringComparison.Ordinal)), "Each failure should be logged");
+
+		app.Shutdown();
+		await AssertCompletesAsync(run, "The run should still end when asked to shut down").ConfigureAwait(false);
+	}
+
+	/// <summary>
 	/// Posting nothing is refused at the call, not when the loop reaches it.
 	/// </summary>
 	[TestMethod]
