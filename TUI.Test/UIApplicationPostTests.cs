@@ -131,6 +131,87 @@ public sealed class UIApplicationPostTests
 	}
 
 	/// <summary>
+	/// An action that posts its own next step runs once per pass, not over and over in one pass.
+	/// </summary>
+	/// <remarks>
+	/// The queue was drained until empty, so the re-posted step ran in the same drain forever and
+	/// the pass never drew (ktsu-dev/TUI#229). The action stops re-posting after a bound, so a
+	/// regression fails here instead of hanging.
+	/// </remarks>
+	[TestMethod]
+	public void AnActionPostedByAPostedActionWaitsForTheNextPass()
+	{
+		// Arrange
+		BlockingConsoleProvider provider = new();
+		UIApplication app = new(provider) { RootElement = new StackPanel() };
+		int ticks = 0;
+		void Tick()
+		{
+			if (++ticks < 1000)
+			{
+				app.Post(Tick);
+			}
+		}
+
+		app.Post(Tick);
+
+		// Act
+		app.Render();
+		int ticksAfterFirstPass = ticks;
+		int clearsAfterFirstPass = provider.ClearCount;
+		app.Render();
+
+		// Assert
+		Assert.AreEqual(1, ticksAfterFirstPass, "A pass should run only the actions posted before it began");
+		Assert.AreEqual(1, clearsAfterFirstPass, "The pass should draw after running them");
+		Assert.AreEqual(2, ticks, "The re-posted step should run in the next pass");
+	}
+
+	/// <summary>
+	/// A self-re-posting action keeps running, and every step is drawn, with no key pressed, and
+	/// the run still ends when asked to shut down.
+	/// </summary>
+	/// <remarks>
+	/// Once a pass runs only what was queued when it began, a step posted during the pass set the
+	/// redraw request before the pass cleared it, so the action stalled after its first step until
+	/// a keypress (ktsu-dev/TUI#231).
+	/// </remarks>
+	[TestMethod]
+	public async Task ASelfRepostingActionKeepsDrawingWithoutAKeypress()
+	{
+		// Arrange
+		const int Steps = 20;
+		BlockingConsoleProvider provider = new();
+		UIApplication app = new(provider) { RootElement = new StackPanel(), ResizePollInterval = PollInterval };
+		Task run = app.RunAsync(TestContext.CancellationToken);
+		await AssertCompletesAsync(provider.ReadStarted, "The application should start waiting for input").ConfigureAwait(false);
+		int passesBefore = provider.ClearCount;
+		int ticks = 0;
+		TaskCompletionSource done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		void Tick()
+		{
+			if (++ticks < Steps)
+			{
+				app.Post(Tick);
+			}
+			else
+			{
+				done.SetResult();
+			}
+		}
+
+		// Act
+		app.Post(Tick);
+
+		// Assert
+		await AssertCompletesAsync(done.Task, "Every step of the self-re-posting action should run with no key pressed").ConfigureAwait(false);
+		Assert.IsGreaterThanOrEqualTo(passesBefore + Steps - 1, provider.ClearCount, "Each step before the last should already be drawn by a pass of its own");
+
+		app.Shutdown();
+		await AssertCompletesAsync(run, "The run should still end when asked to shut down").ConfigureAwait(false);
+	}
+
+	/// <summary>
 	/// Posting nothing is refused at the call, not when the loop reaches it.
 	/// </summary>
 	[TestMethod]

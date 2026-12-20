@@ -315,8 +315,10 @@ public class UIApplication(IConsoleProvider consoleProvider, ILogger<UIApplicati
 	/// <para>
 	/// Posted actions run in the order they were posted, followed by a render pass, within one
 	/// <see cref="ResizePollInterval"/> while the application runs. When it is not running they run
-	/// at the start of the next <see cref="Render"/>. An exception an action throws propagates as
-	/// one thrown while handling input would.
+	/// at the start of the next <see cref="Render"/>. An action posted while a pass runs its posted
+	/// actions, including one that posts its own next step, runs in the pass after, so a
+	/// self-re-posting action runs once per pass and every pass draws (ktsu-dev/TUI#229). An
+	/// exception an action throws propagates as one thrown while handling input would.
 	/// </para>
 	/// </remarks>
 	/// <param name="action">The change to make</param>
@@ -327,13 +329,38 @@ public class UIApplication(IConsoleProvider consoleProvider, ILogger<UIApplicati
 	}
 
 	/// <summary>
-	/// Runs every action posted through <see cref="Post"/> so far, on the calling thread
+	/// Runs the actions posted through <see cref="Post"/> before this call, on the calling thread
 	/// </summary>
+	/// <remarks>
+	/// Only as many actions as were queued when the call began. Draining until the queue is empty
+	/// picked up whatever an action posted while it ran, so an action that posts its own next
+	/// step, such as a spinner or a polling refresh, never let the pass reach drawing or the run
+	/// loop reach its cancellation token (ktsu-dev/TUI#229). Anything posted from here on waits for
+	/// the next pass, which <see cref="RequestRenderForPendingPosts"/> makes sure is requested.
+	/// </remarks>
 	private void RunPostedActions()
 	{
-		while (_posted.TryDequeue(out Action? action))
+		for (int remaining = _posted.Count; remaining > 0 && _posted.TryDequeue(out Action? action); remaining--)
 		{
 			action();
+		}
+	}
+
+	/// <summary>
+	/// Requests another pass when posted actions are still waiting after this pass cleared its request
+	/// </summary>
+	/// <remarks>
+	/// A pass clears the redraw request after running the posted actions. A <see cref="Post"/>
+	/// made while they ran, by an action re-posting itself or by another thread, set the request
+	/// before that clear and lost it, leaving the action queued until a keypress or a resize
+	/// started an unrelated pass (ktsu-dev/TUI#231). A post made after the clear sets the request
+	/// again on its own.
+	/// </remarks>
+	private void RequestRenderForPendingPosts()
+	{
+		if (!_posted.IsEmpty)
+		{
+			RequestRender();
 		}
 	}
 
@@ -435,6 +462,7 @@ public class UIApplication(IConsoleProvider consoleProvider, ILogger<UIApplicati
 			// Nothing to draw, but whatever an earlier root drew must not stay on screen looking
 			// live while it no longer receives input (ktsu-dev/TUI#223)
 			Interlocked.Exchange(ref _redrawRequested, 0);
+			RequestRenderForPendingPosts();
 			ConsoleProvider.Clear();
 			return;
 		}
@@ -442,6 +470,7 @@ public class UIApplication(IConsoleProvider consoleProvider, ILogger<UIApplicati
 		// This pass draws whatever was requested before it began. A change made on another thread
 		// from here on requests the next one.
 		Interlocked.Exchange(ref _redrawRequested, 0);
+		RequestRenderForPendingPosts();
 		Volatile.Write(ref _renderingThreadId, Environment.CurrentManagedThreadId);
 
 		try
