@@ -201,6 +201,13 @@ public class BorderElement : UIContainerBase
 		}
 	}
 
+	// A border 2 cells or less across or tall has no content area, so its child is given no space
+	// and never drawn. It is offered no input either, or a section a layout squeezed to its bare
+	// border would take keys before the elements on screen (ktsu-dev/TUI#278). The content area is
+	// tested rather than the child's size, so an empty input child with a row still gets keys.
+	private protected override bool CanRouteInputTo(IUIElement child) =>
+		base.CanRouteInputTo(child) && !GetContentArea().IsEmpty;
+
 	/// <inheritdoc />
 	protected override void OnArrangeChildren()
 	{
