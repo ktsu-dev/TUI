@@ -602,7 +602,6 @@ public sealed class StackPanelTests
 		public override Dimensions CalculateRequiredDimensions(int availableWidth) => new(10, 1);
 	}
 
-
 	/// <summary>
 	/// Tests that elements whose size does not depend on their width, including ones that implement
 	/// IUIElement directly, are measured and placed the same as before the width-aware measure.

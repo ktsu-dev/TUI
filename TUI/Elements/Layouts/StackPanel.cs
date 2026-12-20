@@ -184,7 +184,7 @@ public class StackPanel : UIContainerBase
 			// A horizontal child that starts where the width has run out is collapsed when arranged,
 			// so it adds neither width nor height, matching the arrange pass's break (ktsu-dev/TUI#224).
 			if ((Orientation == Orientation.Horizontal && availableWidth is int limit && consumedWidth >= limit)
-				|| (Orientation == Orientation.Vertical && availableHeight is int height && totalHeight + measuredChildren * Spacing >= height))
+				|| (Orientation == Orientation.Vertical && availableHeight is int height && totalHeight + (measuredChildren * Spacing) >= height))
 			{
 				break;
 			}
