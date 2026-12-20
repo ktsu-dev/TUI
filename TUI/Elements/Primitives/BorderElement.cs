@@ -247,7 +247,9 @@ public class BorderElement : UIContainerBase
 			return childDimensions;
 		}
 
-		return new Dimensions(Math.Max(childDimensions.Width, GetSingleLineTitle().Length + 2), childDimensions.Height);
+		// The render cuts the title to Width - 4 terminal cells, so reserve it in cells too: a CJK or
+		// emoji title is wider than its char count and was cut short at its own measure (ktsu-dev/TUI#269).
+		return new Dimensions(Math.Max(childDimensions.Width, TextElement.MeasureCells(GetSingleLineTitle()) + 2), childDimensions.Height);
 	}
 
 	// A line break written to the terminal would move the rest of the title off the top
