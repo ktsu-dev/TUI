@@ -21,6 +21,9 @@ public class BorderElement : UIContainerBase
 			if (field != value)
 			{
 				field = value;
+
+				// Switching to or from None adds or removes the frame, which moves the content area
+				ArrangeChildren();
 				Invalidate();
 			}
 		}
@@ -104,15 +107,28 @@ public class BorderElement : UIContainerBase
 	/// <summary>
 	/// Initializes a new instance of the <see cref="BorderElement"/> class
 	/// </summary>
-	public BorderElement() =>
-		// Border elements need at least 2x2 to be visible
-		Padding = new Padding(1, 1, 1, 1);
+	public BorderElement()
+	{
+	}
 
 	/// <summary>
 	/// Initializes a new instance of the <see cref="BorderElement"/> class with the specified style
 	/// </summary>
 	/// <param name="borderStyle">The border style</param>
-	public BorderElement(BorderStyle borderStyle) : this() => BorderStyle = borderStyle;
+	public BorderElement(BorderStyle borderStyle) => BorderStyle = borderStyle;
+
+	// The frame takes one cell on each side and is reserved here, apart from Padding, so Padding
+	// means what it means on every other element: space inside the frame. When the frame was
+	// reserved by setting Padding, assigning Padding replaced it, and a child could be drawn over
+	// the border and title. BorderStyle.None draws no frame, so it reserves none (ktsu-dev/TUI#200).
+	private Padding Frame => BorderStyle == BorderStyle.None ? Padding.None : Padding.Uniform(1);
+
+	/// <inheritdoc />
+	private protected override Padding ContentInset => new(
+		Frame.Left + Padding.Left,
+		Frame.Top + Padding.Top,
+		Frame.Right + Padding.Right,
+		Frame.Bottom + Padding.Bottom);
 
 	/// <summary>
 	/// Adds the border's one child. A border arranges and measures a single child, so adding a
@@ -224,8 +240,7 @@ public class BorderElement : UIContainerBase
 	}
 
 	/// <inheritdoc />
-	// The border itself is reserved by the Padding(1) set in the constructor, which the base
-	// class adds to this result, so only the child's own size belongs here (ktsu-dev/TUI#132).
+	// The frame and Padding are reserved by ContentInset, which the base class adds to this result, so only the child's own size belongs here (ktsu-dev/TUI#132).
 	// A title is drawn as " title " between the corners, so the content area must be at least
 	// two wider than the title or a layout sizes the border too narrow to show it (ktsu-dev/TUI#157).
 	// A hidden child is measured as absent, so a collapsed section shrinks to the bare border

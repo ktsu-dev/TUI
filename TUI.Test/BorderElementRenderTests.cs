@@ -325,7 +325,8 @@ public sealed class BorderElementRenderTests
 
 		Assert.AreEqual(" Status ".Length + 2, titled.CalculateRequiredDimensions().Width);
 		Assert.AreEqual("OK".Length + 2, untitled.CalculateRequiredDimensions().Width);
-		Assert.AreEqual("OK".Length + 2, borderless.CalculateRequiredDimensions().Width);
+		// BorderStyle.None draws no frame, so it reserves none either (ktsu-dev/TUI#200)
+		Assert.AreEqual("OK".Length, borderless.CalculateRequiredDimensions().Width);
 	}
 
 	/// <summary>
