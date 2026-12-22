@@ -73,6 +73,9 @@ public sealed class SpectreConsoleProviderTests
 			ColorSystem = ColorSystemSupport.NoColors,
 			Interactive = InteractionSupport.No,
 			Out = new AnsiConsoleOutput(new StringWriter()),
+
+			// Spectre's CI enrichers (GitHub Actions among them) turn ANSI back on
+			Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false },
 		});
 		real.Profile.Width = Width;
 		real.Profile.Height = Height;
