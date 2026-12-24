@@ -95,17 +95,26 @@ public class StackPanel : UIContainerBase
 		}
 
 		int currentOffset = 0;
+		int size = Orientation == Orientation.Vertical ? contentArea.Height : contentArea.Width;
 
 		foreach (IUIElement child in GetVisibleChildren())
 		{
-			unplaced.Remove(child);
-
 			// A child is measured against the width it can have: the panel's width when stacking
 			// vertically, and the width not yet taken when stacking horizontally. Word-wrapped text
 			// needs this to report one row per wrapped line (ktsu-dev/TUI#131, ktsu-dev/TUI#161).
 			Dimensions childDimensions = Orientation == Orientation.Vertical
 				? child.CalculateRequiredDimensions(contentArea.Width)
-				: child.CalculateRequiredDimensions(contentArea.Width - currentOffset);
+				: child.CalculateRequiredDimensions(Math.Max(0, contentArea.Width - currentOffset));
+
+			// Whether a child fits is decided before it is placed, so a zero-size child that starts
+			// exactly at the end, such as the empty input field closing a nested form, is placed
+			// rather than collapsed (ktsu-dev/TUI#283). The measure applies the same rule.
+			if (!Fits(currentOffset, size, ExtentAlongStack(childDimensions)))
+			{
+				break;
+			}
+
+			unplaced.Remove(child);
 
 			if (Orientation == Orientation.Vertical)
 			{
@@ -118,12 +127,6 @@ public class StackPanel : UIContainerBase
 				);
 
 				currentOffset += child.Dimensions.Height + Spacing;
-
-				// Stop if we've run out of vertical space
-				if (currentOffset >= contentArea.Height)
-				{
-					break;
-				}
 			}
 			else
 			{
@@ -135,17 +138,23 @@ public class StackPanel : UIContainerBase
 				);
 
 				currentOffset += child.Dimensions.Width + Spacing;
-
-				// Stop if we've run out of horizontal space
-				if (currentOffset >= contentArea.Width)
-				{
-					break;
-				}
 			}
 		}
 
 		CollapseAll(unplaced);
 	}
+
+	/// <summary>
+	/// Whether a child that starts <paramref name="offset"/> cells into a panel
+	/// <paramref name="size"/> cells long, and measures <paramref name="extent"/> along the stacking
+	/// axis, gets any space. A child that starts inside the panel fits. One that starts exactly at the
+	/// end fits only if it needs no space, and one that starts past the end never does.
+	/// </summary>
+	private static bool Fits(int offset, int size, int extent) =>
+		offset < size || (offset == size && extent <= 0);
+
+	private int ExtentAlongStack(Dimensions dimensions) =>
+		Orientation == Orientation.Vertical ? dimensions.Height : dimensions.Width;
 
 	private protected override bool CanRouteInputTo(IUIElement child) =>
 		base.CanRouteInputTo(child) && !collapsed.Contains(child);
@@ -183,14 +192,12 @@ public class StackPanel : UIContainerBase
 
 		foreach (IUIElement? child in visibleChildren)
 		{
-			// A horizontal child that starts where the width has run out is collapsed when arranged,
+			// A horizontal child that starts past the end of the width is collapsed when arranged,
 			// so it adds neither width nor height, matching the arrange pass's break (ktsu-dev/TUI#224).
-			if (Orientation == Orientation.Horizontal && availableWidth is int limit && consumedWidth >= limit)
+			if (Orientation == Orientation.Horizontal && availableWidth is int limit && consumedWidth > limit)
 			{
 				break;
 			}
-
-			measuredChildren++;
 
 			// A horizontal child gets the width its earlier siblings and the spacing between them
 			// leave, as it does when arranged (ktsu-dev/TUI#161).
@@ -200,6 +207,15 @@ public class StackPanel : UIContainerBase
 				int width => child.CalculateRequiredDimensions(Math.Max(0, width - consumedWidth)),
 				_ => child.CalculateRequiredDimensions(),
 			};
+
+			// One that starts exactly at the end is placed only if it is zero columns wide, so a child
+			// with width there adds nothing and neither does the spacing before it (ktsu-dev/TUI#283).
+			if (Orientation == Orientation.Horizontal && availableWidth is int end && !Fits(consumedWidth, end, childDimensions.Width))
+			{
+				break;
+			}
+
+			measuredChildren++;
 
 			if (Orientation == Orientation.Vertical)
 			{
