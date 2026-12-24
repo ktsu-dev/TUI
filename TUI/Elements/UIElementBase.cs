@@ -169,11 +169,17 @@ public abstract class UIElementBase : IUIElement
 	/// Gets the content area (dimensions minus padding)
 	/// </summary>
 	/// <returns>The content area dimensions</returns>
-	protected Dimensions GetContentArea() => Dimensions.WithoutPadding(Padding);
+	protected Dimensions GetContentArea() => Dimensions.WithoutPadding(ContentInset);
 
 	/// <summary>
 	/// Gets the content position (position plus padding offset)
 	/// </summary>
 	/// <returns>The content position</returns>
-	protected Position GetContentPosition() => Position.Offset(Padding.Left, Padding.Top);
+	protected Position GetContentPosition() => Position.Offset(ContentInset.Left, ContentInset.Top);
+
+	/// <summary>
+	/// Gets the space between the element's edges and its content: <see cref="Padding"/>, plus
+	/// anything the element draws there itself, such as a border's frame (ktsu-dev/TUI#200).
+	/// </summary>
+	private protected virtual Padding ContentInset => Padding;
 }

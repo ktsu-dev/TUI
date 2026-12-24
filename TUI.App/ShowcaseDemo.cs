@@ -309,7 +309,8 @@ internal static class ShowcaseDemo
 					HorizontalAlignment = HorizontalAlignment.Center,
 					Style = new TextStyle { Foreground = "magenta" }
 				},
-				Padding = Padding.Uniform(2)
+				// Padding is the gap inside the frame
+				Padding = Padding.Uniform(1)
 			}
 		};
 
