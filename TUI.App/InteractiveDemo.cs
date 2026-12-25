@@ -194,8 +194,9 @@ internal sealed class InteractiveDemo
 	/// Gets the text shown in the instructions panel
 	/// </summary>
 	/// <remarks>
-	/// Exit is listed separately because it is not the demo's to handle: Escape reaches
-	/// <see cref="UIApplication.ProcessInputAsync"/> as an exit and never reaches an element.
+	/// Exit is listed separately because it is not the demo's to handle: the demo leaves Escape
+	/// unhandled, and <see cref="UIApplication.ProcessInputAsync"/> ends the application on an
+	/// Escape no element handled.
 	/// </remarks>
 	internal static string InstructionsText { get; } =
 		"CONTROLS:\n" +
@@ -223,8 +224,8 @@ internal sealed class InteractiveDemo
 	/// <remarks>
 	/// Only <see cref="InputType.Keyboard"/> input is acted on, because that is all
 	/// <see cref="SpectreConsoleProvider.ReadInputAsync()"/> produces — every key arrives as
-	/// <see cref="InputResult.FromKey"/>, and Escape arrives as an exit that
-	/// <see cref="UIApplication.ProcessInputAsync"/> consumes before reaching any element.
+	/// <see cref="InputResult.FromKey"/>. Escape is one of those keys; the demo returns false for it,
+	/// so <see cref="UIApplication.ProcessInputAsync"/> treats it as exit.
 	/// </remarks>
 	internal bool HandleInput(InputResult input)
 	{

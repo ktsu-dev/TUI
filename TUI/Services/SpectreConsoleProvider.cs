@@ -146,8 +146,10 @@ public class SpectreConsoleProvider(IAnsiConsole? console = null) : IConsoleProv
 	{
 		// Handle special cases. Ctrl+C normally arrives as an interrupt signal rather than as
 		// a key, and UIApplication handles it there; this branch only fires for a host that
-		// has set Console.TreatControlCAsInput.
-		if (keyInfo.Key == ConsoleKey.Escape || IsControlC(keyInfo))
+		// has set Console.TreatControlCAsInput. Escape is an ordinary key: UIApplication offers it
+		// to the element tree first and exits only when nothing handles it, so an element can use
+		// it to close a dialog or cancel an edit (ktsu-dev/TUI#186).
+		if (IsControlC(keyInfo))
 		{
 			return InputResult.Exit();
 		}
