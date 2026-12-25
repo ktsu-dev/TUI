@@ -52,7 +52,9 @@ Provider Abstraction (SpectreConsoleProvider)
    root's event and flags a redraw, which the input loop's poll tick draws, so a change made off
    the loop thread (a timer, a background task) appears without a keypress. The handler only sets
    a flag, never draws, and ignores invalidations a pass raises on its own thread while arranging.
-   `UIApplication.RequestRender()` sets the same flag for a host (ktsu-dev/TUI#154).
+   `UIApplication.RequestRender()` sets the same flag for a host (ktsu-dev/TUI#154). Both it and
+   `Post` are declared on `IUIApplication`, so a host built on `AddTUI()` reaches them without a
+   downcast (ktsu-dev/TUI#240).
    The tree itself is not synchronised. Setting a property an element only reads while drawing
    (`TextElement.Text`) is safe from any thread, but adding or removing children races the pass
    that walks them, so a host does that through `UIApplication.Post(Action)`, which runs the

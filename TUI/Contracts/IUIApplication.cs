@@ -40,6 +40,28 @@ public interface IUIApplication
 	public void Render();
 
 	/// <summary>
+	/// Asks for a render pass without drawing from the calling thread
+	/// </summary>
+	/// <remarks>
+	/// Safe to call from any thread. For a host that changes what is shown without going through
+	/// <see cref="IUIElement.Invalidate"/>. It does not make a change to the tree's structure
+	/// safe: use <see cref="Post"/> for that.
+	/// </remarks>
+	public void RequestRender();
+
+	/// <summary>
+	/// Runs <paramref name="action"/> on the input loop's thread, before the next render pass
+	/// </summary>
+	/// <remarks>
+	/// Safe to call from any thread. The element tree is not synchronised, so a timer or a
+	/// background task that adds or removes children does so through this method rather than
+	/// directly (ktsu-dev/TUI#225). Declared here so a host that resolves the application through
+	/// dependency injection can reach it without a downcast (ktsu-dev/TUI#240).
+	/// </remarks>
+	/// <param name="action">The change to make</param>
+	public void Post(Action action);
+
+	/// <summary>
 	/// Processes input events
 	/// </summary>
 	/// <param name="cancellationToken">Cancellation token</param>
