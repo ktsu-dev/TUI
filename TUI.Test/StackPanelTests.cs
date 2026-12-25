@@ -681,6 +681,51 @@ public sealed class StackPanelTests
 	}
 
 	/// <summary>
+	/// Tests that wrapped text in a horizontal panel goes back to one line when the panel is
+	/// narrowed and then widened again. The text used to be measured against the width the last
+	/// arrange gave it, so it could shrink but never grow back (ktsu-dev/TUI#197).
+	/// </summary>
+	[TestMethod]
+	public void StackPanelHorizontalWrappedTextRewidensAfterThePanelGrows()
+	{
+		TextElement text = new("hello world foo") { WordWrap = true };
+		StackPanel panel = new() { Orientation = Orientation.Horizontal };
+		panel.AddChild(text);
+
+		panel.Dimensions = new Dimensions(40, 5);
+		panel.ArrangeChildren();
+		Assert.AreEqual(new Dimensions(15, 1), new Dimensions(text.Dimensions.Width, text.CalculateRequiredDimensions(40).Height));
+
+		panel.Dimensions = new Dimensions(8, 5);
+		panel.ArrangeChildren();
+		panel.ArrangeChildren();
+		Assert.AreEqual(5, text.Dimensions.Width, "The narrowed text should wrap to the panel");
+
+		panel.Dimensions = new Dimensions(40, 5);
+		panel.ArrangeChildren();
+		panel.ArrangeChildren();
+
+		RecordingConsoleProvider provider = new();
+		panel.Render(provider);
+
+		Assert.AreEqual(15, text.Dimensions.Width, "The text should take its natural width again once the panel is wide enough");
+		Assert.AreEqual(new Position(0, 0), Assert.ContainsSingle(provider.WritesOf("hello world foo")).Position);
+	}
+
+	/// <summary>
+	/// Tests that the width-less measure of wrapped text reports its natural size rather than the
+	/// width it was last arranged to, which containers clamp and feed back as the next width
+	/// (ktsu-dev/TUI#197).
+	/// </summary>
+	[TestMethod]
+	public void TextElementWidthlessMeasureOfWrappedTextIgnoresItsArrangedWidth()
+	{
+		TextElement text = new("hello world foo") { WordWrap = true, Dimensions = new Dimensions(5, 3) };
+
+		Assert.AreEqual(new Dimensions(15, 1), text.CalculateRequiredDimensions());
+	}
+
+	/// <summary>
 	/// Tests that the child after a wrapped TextElement starts below all of its wrapped lines.
 	/// </summary>
 	[TestMethod]
