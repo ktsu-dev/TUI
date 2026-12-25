@@ -29,6 +29,7 @@ internal sealed class ConsoleInterruptSource : IInterruptSource
 	/// <summary>
 	/// Responds to an arriving signal, whichever mechanism delivered it
 	/// </summary>
+	/// <param name="latch">Records whether this registration has already taken a signal</param>
 	/// <param name="cancelDefaultTermination">Cancels the runtime's default "terminate now" response</param>
 	/// <param name="onInterrupt">Notifies the application that it should shut down</param>
 	/// <remarks>
@@ -36,13 +37,39 @@ internal sealed class ConsoleInterruptSource : IInterruptSource
 	/// <see cref="ConsoleCancelEventArgs"/> nor <see cref="PosixSignalContext"/> can be constructed
 	/// by a test, so the response to a signal is only assertable once it is separated from the
 	/// delivery of one.
+	/// <para>
+	/// Only the first signal is cancelled and turned into a graceful shutdown. A later one, while
+	/// that shutdown is still pending, is left to the runtime, which ends the process. Cancelling
+	/// every signal made an application whose own code hung, in a handler, a render or a
+	/// synchronous wait, immune to Ctrl+C and SIGTERM until it was killed with SIGKILL
+	/// (ktsu-dev/TUI#183).
+	/// </para>
 	/// </remarks>
-	internal static void OnSignal(Action cancelDefaultTermination, Action onInterrupt)
+	internal static void OnSignal(SignalLatch latch, Action cancelDefaultTermination, Action onInterrupt)
 	{
+		if (!latch.TryTakeFirst())
+		{
+			return;
+		}
+
 		// Cancel first. Notifying can run arbitrary application code, and until the default
 		// response is cancelled the runtime is still entitled to kill the process underneath it.
 		cancelDefaultTermination();
 		onInterrupt();
+	}
+
+	/// <summary>
+	/// Lets exactly one signal through per registration, whichever mechanism delivers it
+	/// </summary>
+	internal sealed class SignalLatch
+	{
+		private int _taken;
+
+		/// <summary>
+		/// Takes the latch
+		/// </summary>
+		/// <returns><see langword="true"/> for the first call only</returns>
+		internal bool TryTakeFirst() => Interlocked.Exchange(ref _taken, 1) == 0;
 	}
 
 	/// <summary>
@@ -52,14 +79,15 @@ internal sealed class ConsoleInterruptSource : IInterruptSource
 	{
 		private readonly ConsoleCancelEventHandler _cancelKeyPress;
 		private readonly PosixSignalRegistration? _sigTerm;
+		private readonly SignalLatch _latch = new();
 		private bool _disposed;
 
 		internal Registration(Action onInterrupt)
 		{
-			_cancelKeyPress = (_, e) => OnSignal(() => e.Cancel = true, onInterrupt);
+			_cancelKeyPress = (_, e) => OnSignal(_latch, () => e.Cancel = true, onInterrupt);
 
 			Console.CancelKeyPress += _cancelKeyPress;
-			_sigTerm = TryRegisterSigTerm(onInterrupt);
+			_sigTerm = TryRegisterSigTerm(_latch, onInterrupt);
 		}
 
 		/// <inheritdoc />
@@ -75,13 +103,13 @@ internal sealed class ConsoleInterruptSource : IInterruptSource
 			_sigTerm?.Dispose();
 		}
 
-		private static PosixSignalRegistration? TryRegisterSigTerm(Action onInterrupt)
+		private static PosixSignalRegistration? TryRegisterSigTerm(SignalLatch latch, Action onInterrupt)
 		{
 			try
 			{
 				return PosixSignalRegistration.Create(
 					PosixSignal.SIGTERM,
-					context => OnSignal(() => context.Cancel = true, onInterrupt));
+					context => OnSignal(latch, () => context.Cancel = true, onInterrupt));
 			}
 			catch (PlatformNotSupportedException)
 			{
