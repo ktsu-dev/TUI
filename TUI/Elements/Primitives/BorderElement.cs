@@ -21,6 +21,9 @@ public class BorderElement : UIContainerBase
 			if (field != value)
 			{
 				field = value;
+
+				// Switching to or from None adds or removes the frame, which moves the content area
+				ArrangeChildren();
 				Invalidate();
 			}
 		}
@@ -104,15 +107,28 @@ public class BorderElement : UIContainerBase
 	/// <summary>
 	/// Initializes a new instance of the <see cref="BorderElement"/> class
 	/// </summary>
-	public BorderElement() =>
-		// Border elements need at least 2x2 to be visible
-		Padding = new Padding(1, 1, 1, 1);
+	public BorderElement()
+	{
+	}
 
 	/// <summary>
 	/// Initializes a new instance of the <see cref="BorderElement"/> class with the specified style
 	/// </summary>
 	/// <param name="borderStyle">The border style</param>
-	public BorderElement(BorderStyle borderStyle) : this() => BorderStyle = borderStyle;
+	public BorderElement(BorderStyle borderStyle) => BorderStyle = borderStyle;
+
+	// The frame takes one cell on each side and is reserved here, apart from Padding, so Padding
+	// means what it means on every other element: space inside the frame. When the frame was
+	// reserved by setting Padding, assigning Padding replaced it, and a child could be drawn over
+	// the border and title. BorderStyle.None draws no frame, so it reserves none (ktsu-dev/TUI#200).
+	private Padding Frame => BorderStyle == BorderStyle.None ? Padding.None : Padding.Uniform(1);
+
+	/// <inheritdoc />
+	private protected override Padding ContentInset => new(
+		Frame.Left + Padding.Left,
+		Frame.Top + Padding.Top,
+		Frame.Right + Padding.Right,
+		Frame.Bottom + Padding.Bottom);
 
 	/// <summary>
 	/// Adds the border's one child. A border arranges and measures a single child, so adding a
@@ -201,6 +217,13 @@ public class BorderElement : UIContainerBase
 		}
 	}
 
+	// A border 2 cells or less across or tall has no content area, so its child is given no space
+	// and never drawn. It is offered no input either, or a section a layout squeezed to its bare
+	// border would take keys before the elements on screen (ktsu-dev/TUI#278). The content area is
+	// tested rather than the child's size, so an empty input child with a row still gets keys.
+	private protected override bool CanRouteInputTo(IUIElement child) =>
+		base.CanRouteInputTo(child) && !GetContentArea().IsEmpty;
+
 	/// <inheritdoc />
 	protected override void OnArrangeChildren()
 	{
@@ -217,8 +240,7 @@ public class BorderElement : UIContainerBase
 	}
 
 	/// <inheritdoc />
-	// The border itself is reserved by the Padding(1) set in the constructor, which the base
-	// class adds to this result, so only the child's own size belongs here (ktsu-dev/TUI#132).
+	// The frame and Padding are reserved by ContentInset, which the base class adds to this result, so only the child's own size belongs here (ktsu-dev/TUI#132).
 	// A title is drawn as " title " between the corners, so the content area must be at least
 	// two wider than the title or a layout sizes the border too narrow to show it (ktsu-dev/TUI#157).
 	// A hidden child is measured as absent, so a collapsed section shrinks to the bare border
@@ -240,7 +262,9 @@ public class BorderElement : UIContainerBase
 			return childDimensions;
 		}
 
-		return new Dimensions(Math.Max(childDimensions.Width, GetSingleLineTitle().Length + 2), childDimensions.Height);
+		// The render cuts the title to Width - 4 terminal cells, so reserve it in cells too: a CJK or
+		// emoji title is wider than its char count and was cut short at its own measure (ktsu-dev/TUI#269).
+		return new Dimensions(Math.Max(childDimensions.Width, TextElement.MeasureCells(GetSingleLineTitle()) + 2), childDimensions.Height);
 	}
 
 	// A line break written to the terminal would move the rest of the title off the top

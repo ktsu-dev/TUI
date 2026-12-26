@@ -210,7 +210,8 @@ public sealed class UIContainerBaseTests
 		border.ArrangeChildren();
 		Assert.AreEqual(new Position(1, 1), child.Position);
 
-		border.Padding = Padding.Uniform(2);
+		// Padding is space inside the frame, so one cell of it moves the child one more cell in (ktsu-dev/TUI#200)
+		border.Padding = Padding.Uniform(1);
 
 		Assert.AreEqual(new Position(2, 2), child.Position);
 		Assert.AreEqual(new Dimensions(16, 2), child.Dimensions);

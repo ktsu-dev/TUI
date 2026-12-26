@@ -301,6 +301,180 @@ public sealed class StackPanelTests
 		child.Verify(c => c.HandleInput(It.IsAny<InputResult>()), Times.Never);
 	}
 
+	[TestMethod]
+	public void StackPanelRoutesInputOnlyToChildrenThatFit()
+	{
+		int handledBy = 0;
+		StackPanel panel = [new KeyConsumer(() => handledBy = 1), new KeyConsumer(() => handledBy = 2),
+			new KeyConsumer(() => handledBy = 3), new KeyConsumer(() => handledBy = 4)];
+
+		panel.Dimensions = new Dimensions(20, 2);
+		panel.ArrangeChildren();
+		Assert.IsTrue(panel.HandleInput(InputResult.FromKey(ConsoleKey.Enter)));
+		Assert.AreEqual(2, handledBy);
+
+		panel.Dimensions = new Dimensions(20, 4);
+		panel.ArrangeChildren();
+		Assert.IsTrue(panel.HandleInput(InputResult.FromKey(ConsoleKey.Enter)));
+		Assert.AreEqual(4, handledBy);
+	}
+
+	/// <summary>
+	/// An empty input element the panel placed with zero rows still receives a typed character, so
+	/// the user can type its first character (ktsu-dev/TUI#277).
+	/// </summary>
+	[TestMethod]
+	public void VerticalStackPanelRoutesInputToEmptyChildThatFits()
+	{
+		InputField field = new();
+		StackPanel panel = [new TextElement("Name:"), field];
+		panel.Dimensions = new Dimensions(20, 5);
+		panel.ArrangeChildren();
+
+		Assert.IsTrue(panel.HandleInput(InputResult.FromCharacter('a')));
+		Assert.AreEqual("a", field.Text);
+	}
+
+	/// <summary>
+	/// The horizontal counterpart of <see cref="VerticalStackPanelRoutesInputToEmptyChildThatFits"/>.
+	/// </summary>
+	[TestMethod]
+	public void HorizontalStackPanelRoutesInputToEmptyChildThatFits()
+	{
+		InputField field = new();
+		StackPanel panel = [new TextElement("Name:"), field];
+		panel.Orientation = Orientation.Horizontal;
+		panel.Dimensions = new Dimensions(20, 5);
+		panel.ArrangeChildren();
+
+		Assert.IsTrue(panel.HandleInput(InputResult.FromCharacter('a')));
+		Assert.AreEqual("a", field.Text);
+	}
+
+	/// <summary>
+	/// An empty input element left out because the panel ran out of room still gets no input. It
+	/// starts past the end, after the spacing below a sibling that fills the panel. One that starts
+	/// exactly at the end is placed (ktsu-dev/TUI#283).
+	/// </summary>
+	[TestMethod]
+	public void StackPanelRoutesNoInputToEmptyChildThatDidNotFit()
+	{
+		InputField field = new();
+		StackPanel panel = new() { Spacing = 1 };
+		panel.Add(new TextElement("a\nb"));
+		panel.Add(field);
+		panel.Dimensions = new Dimensions(20, 2);
+		panel.ArrangeChildren();
+
+		Assert.AreEqual(Dimensions.Empty, field.Dimensions);
+
+		Assert.IsFalse(panel.HandleInput(InputResult.FromCharacter('a')));
+		Assert.AreEqual(string.Empty, field.Text);
+	}
+
+	/// <summary>
+	/// An empty input field at the end of a vertical form nested in another panel still gets a typed
+	/// character. The parent arranges the form at exactly its measured size, so the field starts at
+	/// the form's last row and must be placed there rather than collapsed (ktsu-dev/TUI#283).
+	/// </summary>
+	[TestMethod]
+	public void NestedVerticalFormRoutesInputToTrailingEmptyField()
+	{
+		InputField field = new();
+		StackPanel form = [new TextElement("Name:"), field];
+		StackPanel screen = [form, new TextElement("footer")];
+		screen.Dimensions = new Dimensions(40, 10);
+		screen.ArrangeChildren();
+		form.ArrangeChildren();
+
+		Assert.AreEqual(new Dimensions(40, 1), form.Dimensions);
+		Assert.AreEqual(new Dimensions(40, 0), field.Dimensions);
+		Assert.IsTrue(screen.HandleInput(InputResult.FromCharacter('a')));
+		Assert.AreEqual("a", field.Text);
+	}
+
+	/// <summary>
+	/// The horizontal counterpart of <see cref="NestedVerticalFormRoutesInputToTrailingEmptyField"/>.
+	/// </summary>
+	[TestMethod]
+	public void NestedHorizontalFormRoutesInputToTrailingEmptyField()
+	{
+		InputField field = new();
+		StackPanel form = new(Orientation.Horizontal) { new TextElement("Name:"), field };
+		StackPanel row = new(Orientation.Horizontal) { form, new TextElement("end") };
+		row.Dimensions = new Dimensions(40, 3);
+		row.ArrangeChildren();
+		form.ArrangeChildren();
+
+		Assert.AreEqual(new Dimensions(5, 3), form.Dimensions);
+		Assert.AreEqual(new Dimensions(0, 3), field.Dimensions);
+		Assert.IsTrue(row.HandleInput(InputResult.FromCharacter('a')));
+		Assert.AreEqual("a", field.Text);
+	}
+
+	/// <summary>
+	/// A horizontal row arranged at its measured size places what it measured: a trailing child that
+	/// is zero columns wide but three rows tall is placed rather than collapsed, so the rows and the
+	/// spacing column the measure counted for it are its own and not blank space left by a child
+	/// that was never drawn (ktsu-dev/TUI#283).
+	/// </summary>
+	[TestMethod]
+	public void StackPanelHorizontalPlacesTheZeroWidthChildItMeasured()
+	{
+		TextElement tall = new("\n\n");
+		StackPanel row = new(Orientation.Horizontal) { Spacing = 1 };
+		row.Add(new TextElement("abc"));
+		row.Add(tall);
+		StackPanel outer = new(Orientation.Horizontal) { row };
+		StackPanel column = [outer, new TextElement("BELOW")];
+		column.Dimensions = new Dimensions(20, 6);
+		column.ArrangeChildren();
+		outer.ArrangeChildren();
+		row.ArrangeChildren();
+
+		Assert.AreEqual(new Dimensions(4, 3), row.Dimensions);
+		Assert.AreEqual(new Dimensions(0, 3), tall.Dimensions);
+		Assert.AreEqual(new Position(4, 0), tall.Position);
+	}
+
+	/// <summary>
+	/// A horizontal panel measured to the exact width its first children fill leaves out a later
+	/// child that has width, as arranging it there does, while counting a zero-width one, which is
+	/// placed (ktsu-dev/TUI#283).
+	/// </summary>
+	[TestMethod]
+	public void StackPanelHorizontalMeasureAtTheBoundaryMatchesArrange()
+	{
+		StackPanel withWidth = new(Orientation.Horizontal) { new TextElement("abc"), new TextElement("l1\nl2") };
+		Assert.AreEqual(new Dimensions(3, 1), withWidth.CalculateRequiredDimensions(3));
+
+		StackPanel zeroWidth = new(Orientation.Horizontal) { new TextElement("abc"), new TextElement("\n") };
+		Assert.AreEqual(new Dimensions(3, 2), zeroWidth.CalculateRequiredDimensions(3));
+	}
+
+	private sealed class InputField : TextElement
+	{
+		protected override bool OnHandleInput(InputResult input)
+		{
+			if (input.Character is char c)
+			{
+				Text += c;
+				return true;
+			}
+
+			return false;
+		}
+	}
+
+	private sealed class KeyConsumer(Action consume) : TextElement("key")
+	{
+		protected override bool OnHandleInput(InputResult input)
+		{
+			consume();
+			return true;
+		}
+	}
+
 	/// <summary>
 	/// Tests that StackPanel handles input by checking children in reverse order
 	/// </summary>
@@ -317,8 +491,15 @@ public sealed class StackPanelTests
 		mockChild2.Setup(c => c.HandleInput(It.IsAny<InputResult>())).Returns(true);
 		mockChild2.Setup(c => c.IsVisible).Returns(true);
 
+		mockChild1.SetupGet(c => c.Dimensions).Returns(new Dimensions(1, 1));
+		mockChild2.SetupGet(c => c.Dimensions).Returns(new Dimensions(1, 1));
+
 		stackPanel.AddChild(mockChild1.Object);
 		stackPanel.AddChild(mockChild2.Object);
+
+		// Give the panel room, so the arrange places both children rather than collapsing them.
+		stackPanel.Dimensions = new Dimensions(10, 10);
+		stackPanel.ArrangeChildren();
 
 		InputResult input = new()
 		{ Key = ConsoleKey.Enter, Modifiers = InputModifiers.None };
@@ -350,8 +531,15 @@ public sealed class StackPanelTests
 		mockChild2.Setup(c => c.HandleInput(It.IsAny<InputResult>())).Returns(false);
 		mockChild2.Setup(c => c.IsVisible).Returns(true);
 
+		mockChild1.SetupGet(c => c.Dimensions).Returns(new Dimensions(1, 1));
+		mockChild2.SetupGet(c => c.Dimensions).Returns(new Dimensions(1, 1));
+
 		stackPanel.AddChild(mockChild1.Object);
 		stackPanel.AddChild(mockChild2.Object);
+
+		// Give the panel room, so the arrange places both children rather than collapsing them.
+		stackPanel.Dimensions = new Dimensions(10, 10);
+		stackPanel.ArrangeChildren();
 
 		InputResult input = new()
 		{ Key = ConsoleKey.Enter, Modifiers = InputModifiers.None };

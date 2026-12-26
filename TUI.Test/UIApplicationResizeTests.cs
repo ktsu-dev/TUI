@@ -89,7 +89,7 @@ public sealed class UIApplicationResizeTests
 		BorderElement root = CreateNestedLayout(out StackPanel panel, out TextElement leaf);
 		UIApplication app = new(provider) { RootElement = root };
 		app.Render();
-		Assert.AreEqual(LaunchSize.WithoutPadding(root.Padding), panel.Dimensions, "The panel should start out filling the terminal, inside the border");
+		Assert.AreEqual(LaunchSize.WithoutPadding(Padding.Uniform(1)), panel.Dimensions, "The panel should start out filling the terminal, inside the border");
 		Assert.AreEqual(panel.Dimensions.Width, leaf.Dimensions.Width, "The label should start out spanning the panel");
 
 		// Act
@@ -97,7 +97,7 @@ public sealed class UIApplicationResizeTests
 		app.Render();
 
 		// Assert
-		Dimensions resizedContentArea = ResizedSize.WithoutPadding(root.Padding);
+		Dimensions resizedContentArea = ResizedSize.WithoutPadding(Padding.Uniform(1));
 		Assert.AreEqual(resizedContentArea, panel.Dimensions, "The panel should be re-arranged into the resized root");
 		Assert.AreEqual(resizedContentArea.Width, leaf.Dimensions.Width, "The label should be clamped to the narrower terminal, which only happens if the panel re-arranged its own children too");
 	}
@@ -125,7 +125,7 @@ public sealed class UIApplicationResizeTests
 		app.Render();
 
 		// Assert
-		Dimensions resizedContentArea = ResizedSize.WithoutPadding(first.Padding);
+		Dimensions resizedContentArea = ResizedSize.WithoutPadding(Padding.Uniform(1));
 		Assert.AreEqual(ResizedSize, first.Dimensions, "The returning root should adopt the size the terminal was resized to while it was away");
 		Assert.AreEqual(resizedContentArea, firstPanel.Dimensions, "The returning root's children should be re-arranged at the new size");
 		Assert.AreEqual(resizedContentArea.Width, firstLeaf.Dimensions.Width, "The returning root's grandchildren should be clamped to the narrower terminal");
@@ -227,7 +227,7 @@ public sealed class UIApplicationResizeTests
 		provider.Dimensions = ResizedSize;
 
 		// Assert
-		Dimensions resizedContentArea = ResizedSize.WithoutPadding(root.Padding);
+		Dimensions resizedContentArea = ResizedSize.WithoutPadding(Padding.Uniform(1));
 		await AssertResizedAsync(leaf, resizedContentArea.Width, "A resize should be picked up while the application is blocked waiting for a key, with no key pressed").ConfigureAwait(false);
 		Assert.AreEqual(resizedContentArea, panel.Dimensions, "The whole tree should be re-arranged by the redraw the resize triggered");
 

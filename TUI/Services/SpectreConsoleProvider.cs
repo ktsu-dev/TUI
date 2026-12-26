@@ -190,9 +190,13 @@ public class SpectreConsoleProvider(IAnsiConsole? console = null) : IConsoleProv
 		if (position.X >= 0 && position.Y >= 0 &&
 			position.X < Dimensions.Width && position.Y < Dimensions.Height)
 		{
-			// Spectre writes the ANSI CUP sequence without translating, and CUP is 1-based, so a
-			// 0-based position has to be shifted or row 0 and row 1 collapse (ktsu-dev/TUI#138).
-			_console.Cursor.SetPosition(position.X + 1, position.Y + 1);
+			// Spectre's ANSI cursor writes the CUP sequence without translating, and CUP is 1-based,
+			// so a 0-based position has to be shifted or row 0 and row 1 collapse (ktsu-dev/TUI#138).
+			// Without ANSI, Spectre's legacy cursor forwards to Console.SetCursorPosition, which is
+			// already 0-based, so the shift would move every write one cell down and right and push
+			// the last row and column off the screen (ktsu-dev/TUI#218).
+			int offset = _console.Profile.Capabilities.Ansi ? 1 : 0;
+			_console.Cursor.SetPosition(position.X + offset, position.Y + offset);
 		}
 	}
 

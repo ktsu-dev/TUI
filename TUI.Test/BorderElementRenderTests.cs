@@ -325,7 +325,33 @@ public sealed class BorderElementRenderTests
 
 		Assert.AreEqual(" Status ".Length + 2, titled.CalculateRequiredDimensions().Width);
 		Assert.AreEqual("OK".Length + 2, untitled.CalculateRequiredDimensions().Width);
-		Assert.AreEqual("OK".Length + 2, borderless.CalculateRequiredDimensions().Width);
+		// BorderStyle.None draws no frame, so it reserves none either (ktsu-dev/TUI#200)
+		Assert.AreEqual("OK".Length, borderless.CalculateRequiredDimensions().Width);
+	}
+
+	/// <summary>
+	/// A wide (CJK) or emoji title is measured in terminal cells, so a border given exactly its
+	/// required width draws the whole title instead of cutting it short (ktsu-dev/TUI#269).
+	/// </summary>
+	/// <param name="title">The title under test.</param>
+	/// <param name="expectedWidth">The required width: the title's cells, its padding and the border.</param>
+	[TestMethod]
+	[DataRow("日本語", 10)]
+	[DataRow("設定とオプション", 20)]
+	[DataRow("😀😀", 8)]
+	[DataRow("abc", 7)]
+	public void WideTitleIsDrawnInFullAtItsRequiredWidth(string title, int expectedWidth)
+	{
+		BorderElement element = new() { Title = title };
+		Dimensions required = element.CalculateRequiredDimensions();
+		Assert.AreEqual(expectedWidth, required.Width);
+
+		element.Position = Position.Origin;
+		element.Dimensions = new Dimensions(required.Width, 3);
+		RecordingConsoleProvider provider = new();
+		element.Render(provider);
+
+		Assert.ContainsSingle(provider.WritesOf($" {title} "));
 	}
 
 	/// <summary>

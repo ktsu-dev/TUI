@@ -1,6 +1,6 @@
-## v2.1.1-pre.3 (prerelease)
+## v2.2.1-pre.1 (prerelease)
 
-Changes since v2.1.1-pre.2:
+Changes since v2.2.0:
 
-- Bump the microsoft group with 2 updates (dependabot[bot])
+- Bump the ktsu group with 9 updates (dependabot[bot])
 

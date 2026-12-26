@@ -6,6 +6,7 @@ using ktsu.TUI.Core.Elements.Primitives;
 using ktsu.TUI.Core.Models;
 using ktsu.TUI.Core.Services;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Moq;
 using Spectre.Console;
 
 /// <summary>
@@ -55,6 +56,44 @@ public sealed class SpectreConsoleProviderTests
 		provider.WriteAt("D", new Position(Width - 1, Height - 1));
 
 		Assert.AreEqual("\u001b[1;1HA\u001b[2;1HB\u001b[1;2HC\u001b[5;10HD", output.ToString());
+	}
+
+	/// <summary>
+	/// Tests that without ANSI the 0-based position reaches the cursor unchanged. Spectre's legacy
+	/// cursor forwards to <see cref="Console.SetCursorPosition(int, int)"/>, which is already
+	/// 0-based, so the +1 the ANSI cursor needs would offset every write by one cell and put the
+	/// last row and column out of reach (ktsu-dev/TUI#218).
+	/// </summary>
+	[TestMethod]
+	public void WriteAtPassesZeroBasedPositionsToANonAnsiCursor()
+	{
+		IAnsiConsole real = AnsiConsole.Create(new AnsiConsoleSettings
+		{
+			Ansi = AnsiSupport.No,
+			ColorSystem = ColorSystemSupport.NoColors,
+			Interactive = InteractionSupport.No,
+			Out = new AnsiConsoleOutput(new StringWriter()),
+
+			// Spectre's CI enrichers (GitHub Actions among them) turn ANSI back on
+			Enrichment = new ProfileEnrichment { UseDefaultEnrichers = false },
+		});
+		real.Profile.Width = Width;
+		real.Profile.Height = Height;
+		Assert.IsFalse(real.Profile.Capabilities.Ansi);
+
+		List<(int Column, int Line)> moves = [];
+		Mock<IAnsiConsoleCursor> cursor = new();
+		cursor.Setup(c => c.SetPosition(It.IsAny<int>(), It.IsAny<int>()))
+			.Callback<int, int>((column, line) => moves.Add((column, line)));
+		Mock<IAnsiConsole> console = new();
+		console.Setup(c => c.Profile).Returns(real.Profile);
+		console.Setup(c => c.Cursor).Returns(cursor.Object);
+		SpectreConsoleProvider provider = new(console.Object);
+
+		provider.WriteAt("A", new Position(0, 0));
+		provider.WriteAt("D", new Position(Width - 1, Height - 1));
+
+		CollectionAssert.AreEqual(new List<(int, int)> { (0, 0), (Width - 1, Height - 1) }, moves);
 	}
 
 	/// <summary>
