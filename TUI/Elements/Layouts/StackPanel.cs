@@ -104,7 +104,9 @@ public class StackPanel : UIContainerBase
 			// needs this to report one row per wrapped line (ktsu-dev/TUI#131, ktsu-dev/TUI#161).
 			Dimensions childDimensions = Orientation == Orientation.Vertical
 				? child.CalculateRequiredDimensions(contentArea.Width)
-				: child.CalculateRequiredDimensions(Math.Max(0, contentArea.Width - currentOffset));
+				: child is StackPanel { Orientation: Orientation.Vertical } nested && nested.GetType() == typeof(StackPanel)
+					? nested.MeasureWithinHeight(Math.Max(0, contentArea.Width - currentOffset), contentArea.Height)
+					: child.CalculateRequiredDimensions(Math.Max(0, contentArea.Width - currentOffset));
 
 			// Whether a child fits is decided before it is placed, so a zero-size child that starts
 			// exactly at the end, such as the empty input field closing a nested form, is placed
@@ -174,7 +176,16 @@ public class StackPanel : UIContainerBase
 	/// <inheritdoc />
 	protected override Dimensions OnCalculateRequiredDimensionsForChildren(int availableWidth) => CalculateRequiredDimensionsForChildren(availableWidth);
 
-	private Dimensions CalculateRequiredDimensionsForChildren(int? availableWidth)
+	private Dimensions MeasureWithinHeight(int width, int height)
+	{
+		int contentWidth = width - Padding.Horizontal;
+		int contentHeight = height - Padding.Vertical;
+		return contentWidth <= 0 || contentHeight <= 0
+			? Dimensions.Empty.WithPadding(Padding)
+			: CalculateRequiredDimensionsForChildren(contentWidth, contentHeight).WithPadding(Padding);
+	}
+
+	private Dimensions CalculateRequiredDimensionsForChildren(int? availableWidth, int? availableHeight = null)
 	{
 		if (Children.Count == 0)
 		{
@@ -192,9 +203,10 @@ public class StackPanel : UIContainerBase
 
 		foreach (IUIElement? child in visibleChildren)
 		{
-			// A horizontal child that starts past the end of the width is collapsed when arranged,
-			// so it adds neither width nor height, matching the arrange pass's break (ktsu-dev/TUI#224).
-			if (Orientation == Orientation.Horizontal && availableWidth is int limit && consumedWidth > limit)
+			// A child that starts past the available extent is collapsed when arranged,
+			// so it adds neither width nor height (ktsu-dev/TUI#224 and ktsu-dev/TUI#268).
+			if ((Orientation == Orientation.Horizontal && availableWidth is int limit && consumedWidth > limit)
+				|| (Orientation == Orientation.Vertical && availableHeight is int height && totalHeight + (measuredChildren * Spacing) > height))
 			{
 				break;
 			}
@@ -208,9 +220,10 @@ public class StackPanel : UIContainerBase
 				_ => child.CalculateRequiredDimensions(),
 			};
 
-			// One that starts exactly at the end is placed only if it is zero columns wide, so a child
-			// with width there adds nothing and neither does the spacing before it (ktsu-dev/TUI#283).
-			if (Orientation == Orientation.Horizontal && availableWidth is int end && !Fits(consumedWidth, end, childDimensions.Width))
+			// A child that starts exactly at the end is placed only if its extent along the
+			// stacking axis is zero (ktsu-dev/TUI#283).
+			if ((Orientation == Orientation.Horizontal && availableWidth is int end && !Fits(consumedWidth, end, childDimensions.Width))
+				|| (Orientation == Orientation.Vertical && availableHeight is int bottom && !Fits(totalHeight + (measuredChildren * Spacing), bottom, childDimensions.Height)))
 			{
 				break;
 			}
