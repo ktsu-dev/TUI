@@ -773,6 +773,40 @@ public sealed class StackPanelTests
 	}
 
 	[TestMethod]
+	public void HorizontalStackRespectsNestedVerticalPaddingAndSpacing()
+	{
+		StackPanel column = [new TextElement("ab"), new TextElement("a much longer second line")];
+		column.Padding = Padding.Uniform(1);
+		column.Spacing = 1;
+		TextElement next = new("NEXT");
+		StackPanel row = [column, next];
+		row.Orientation = Orientation.Horizontal;
+		row.Spacing = 1;
+		row.Dimensions = new Dimensions(30, 3);
+		row.ArrangeChildren();
+
+		Assert.AreEqual(5, next.Position.X);
+	}
+
+	[TestMethod]
+	public void HorizontalStackCountsZeroHeightChildrenAtNestedBoundary()
+	{
+		FixedSizeElement boundary = new(new Dimensions(7, 0));
+		StackPanel column = [new TextElement("ab"), boundary, new TextElement("a much longer second line")];
+		TextElement next = new("NEXT");
+		StackPanel row = [column, next];
+		row.Orientation = Orientation.Horizontal;
+		row.Spacing = 1;
+		row.Dimensions = new Dimensions(30, 1);
+		row.ArrangeChildren();
+		column.ArrangeChildren();
+
+		Assert.AreEqual(8, next.Position.X);
+		Assert.AreEqual(new Dimensions(7, 0), boundary.Dimensions);
+		Assert.AreEqual(new Position(0, 1), boundary.Position);
+	}
+
+	[TestMethod]
 	public void HorizontalStackRespectsNestedSubclassMeasurement()
 	{
 		StackPanel column = new FixedWidthStackPanel { new TextElement("ab") };
