@@ -1,6 +1,8 @@
-## v2.2.1-pre.1 (prerelease)
+## v2.3.0 (minor)
 
 Changes since v2.2.0:
 
-- Bump the ktsu group with 9 updates (dependabot[bot])
+- Let a second Ctrl+C or SIGTERM end a hung run [patch] (Claude)
+- Declare Post and RequestRender on IUIApplication [minor] (Claude)
+- Offer Escape to the element tree before exiting [minor] (Claude)
 
