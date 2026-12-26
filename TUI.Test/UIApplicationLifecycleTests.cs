@@ -32,6 +32,7 @@ public sealed class UIApplicationLifecycleTests
 	/// The order a signal must be handled in: cancel the runtime's default response, then notify.
 	/// </summary>
 	private static readonly string[] CancelThenNotify = ["cancel", "notify"];
+	private static readonly string[] FirstSignalOnly = ["cancel 1", "notify 1"];
 
 	/// <summary>
 	/// Gets or sets the test context MSTest injects, used for its cancellation token so a run
@@ -197,13 +198,60 @@ public sealed class UIApplicationLifecycleTests
 		List<string> order = [];
 
 		// Act
-		ConsoleInterruptSource.OnSignal(() => order.Add("cancel"), () => order.Add("notify"));
+		ConsoleInterruptSource.OnSignal(new ConsoleInterruptSource.SignalLatch(), () => order.Add("cancel"), () => order.Add("notify"));
 
 		// Assert
 		Assert.AreSequenceEqual(
 			CancelThenNotify,
 			order,
 			"The default termination must be cancelled before the application is notified");
+	}
+
+	/// <summary>
+	/// Tests that only the first signal of a registration is cancelled and turned into a shutdown,
+	/// so a later Ctrl+C or SIGTERM gets the runtime's default response and ends the process.
+	/// </summary>
+	/// <remarks>
+	/// Every signal used to be cancelled, so once application code hung, in a handler, a render or
+	/// a synchronous wait, nothing short of SIGKILL could end the run (ktsu-dev/TUI#183).
+	/// </remarks>
+	[TestMethod]
+	public void OnlyTheFirstSignalIsCancelledSoALaterOneTerminates()
+	{
+		// Arrange
+		ConsoleInterruptSource.SignalLatch latch = new();
+		List<string> calls = [];
+
+		// Act
+		ConsoleInterruptSource.OnSignal(latch, () => calls.Add("cancel 1"), () => calls.Add("notify 1"));
+		ConsoleInterruptSource.OnSignal(latch, () => calls.Add("cancel 2"), () => calls.Add("notify 2"));
+		ConsoleInterruptSource.OnSignal(latch, () => calls.Add("cancel 3"), () => calls.Add("notify 3"));
+
+		// Assert
+		Assert.AreSequenceEqual(
+			FirstSignalOnly,
+			calls,
+			"Only the first signal should be cancelled and notified; later ones must reach the runtime");
+	}
+
+	/// <summary>
+	/// Tests that each registration takes its own first signal, so a later run is not left
+	/// unable to shut down gracefully because an earlier run already took one.
+	/// </summary>
+	[TestMethod]
+	public void EachRegistrationTakesItsOwnFirstSignal()
+	{
+		// Arrange
+		ConsoleInterruptSource.SignalLatch first = new();
+		ConsoleInterruptSource.SignalLatch second = new();
+		int notified = 0;
+
+		// Act
+		ConsoleInterruptSource.OnSignal(first, () => { }, () => notified++);
+		ConsoleInterruptSource.OnSignal(second, () => { }, () => notified++);
+
+		// Assert
+		Assert.AreEqual(2, notified, "A fresh registration should still turn its first signal into a shutdown");
 	}
 
 	/// <summary>
