@@ -718,6 +718,18 @@ public class UIApplication(IConsoleProvider consoleProvider, ILogger<UIApplicati
 						LogInputNotHandled(_logger, null);
 					}
 
+					// Escape ends the application only when no element took it, so an element can
+					// use it to close a dialog or cancel an edit (ktsu-dev/TUI#186)
+					if (!handled && IsExitKey(input))
+					{
+						if (_logger != null)
+						{
+							LogExitInputReceived(_logger, null);
+						}
+						Shutdown();
+						break;
+					}
+
 					// Re-render if needed (elements invalidate themselves when they change)
 					rendering = true;
 					RenderDuringRun(cancellationToken);
@@ -779,6 +791,14 @@ public class UIApplication(IConsoleProvider consoleProvider, ILogger<UIApplicati
 			LogInputProcessingStopped(_logger, null);
 		}
 	}
+
+	/// <summary>
+	/// Whether an input no element handled ends the application: Escape.
+	/// </summary>
+	/// <param name="input">The input no element handled.</param>
+	/// <returns><see langword="true"/> if the input is Escape.</returns>
+	private static bool IsExitKey(Models.InputResult input) =>
+		input.Type == Models.InputType.Keyboard && input.Key == ConsoleKey.Escape;
 
 	/// <summary>
 	/// Logs a recoverable failure from reading or handling input and counts consecutive failed reads

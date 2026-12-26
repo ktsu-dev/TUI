@@ -420,14 +420,18 @@ public sealed class SpectreConsoleProviderTests
 	}
 
 	/// <summary>
-	/// Tests that Escape still asks the application to exit.
+	/// Tests that Escape arrives as an ordinary key, so the application can offer it to the
+	/// element tree before treating it as exit (ktsu-dev/TUI#186).
 	/// </summary>
 	[TestMethod]
-	public void ToInputResultTreatsEscapeAsExit()
+	public void ToInputResultReportsEscapeAsAKey()
 	{
 		InputResult result = SpectreConsoleProvider.ToInputResult(new ConsoleKeyInfo('\u001b', ConsoleKey.Escape, shift: false, alt: false, control: false));
 
-		Assert.IsTrue(result.IsExit);
+		Assert.IsFalse(result.IsExit);
+		Assert.AreEqual(InputType.Keyboard, result.Type);
+		Assert.AreEqual(ConsoleKey.Escape, result.Key);
+		Assert.IsNull(result.Character);
 	}
 
 	/// <summary>
