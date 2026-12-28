@@ -1,6 +1,7 @@
-## v2.3.1 (patch)
+## v2.3.2-pre.1 (prerelease)
 
-Changes since v2.3.0:
+Changes since v2.3.1:
 
-- Measure wrapped text at its natural width when no width is given [patch] (Claude)
+- Bump Polyfill from 12.1.0 to 12.2.0 (dependabot[bot])
+- Bump the ktsu group with 9 updates (dependabot[bot])
 
