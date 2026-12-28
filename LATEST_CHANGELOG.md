@@ -1,8 +1,6 @@
-## v2.3.0 (minor)
+## v2.3.1 (patch)
 
-Changes since v2.2.0:
+Changes since v2.3.0:
 
-- Let a second Ctrl+C or SIGTERM end a hung run [patch] (Claude)
-- Declare Post and RequestRender on IUIApplication [minor] (Claude)
-- Offer Escape to the element tree before exiting [minor] (Claude)
+- Measure wrapped text at its natural width when no width is given [patch] (Claude)
 

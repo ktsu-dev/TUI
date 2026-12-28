@@ -1,3 +1,9 @@
+## v2.3.1 (patch)
+
+Changes since v2.3.0:
+
+- Measure wrapped text at its natural width when no width is given [patch] (Claude)
+
 ## v2.3.0 (minor)
 
 Changes since v2.2.0:
