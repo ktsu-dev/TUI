@@ -180,7 +180,15 @@ public class TextElement : UIElementBase
 	}
 
 	/// <inheritdoc />
-	protected override Dimensions OnCalculateRequiredDimensions() => OnCalculateRequiredDimensions(Dimensions.Width);
+	/// <remarks>
+	/// With no width to measure against, wrapped text reports its natural size: one row per
+	/// explicit line. It used to wrap against its own current width, which is whatever the last
+	/// arrange gave it. Containers clamp a child to the room left and then measure it again, so
+	/// that width came back as the next measure and the text could shrink but never grow back
+	/// (ktsu-dev/TUI#197). A container that knows the width should call
+	/// <see cref="UIElementBase.CalculateRequiredDimensions(int)"/> instead.
+	/// </remarks>
+	protected override Dimensions OnCalculateRequiredDimensions() => OnCalculateRequiredDimensions(0);
 
 	/// <inheritdoc />
 	/// <remarks>

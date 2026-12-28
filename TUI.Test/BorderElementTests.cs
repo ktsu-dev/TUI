@@ -440,4 +440,22 @@ public sealed class BorderElementTests
 			return false;
 		}
 	}
+
+	/// <summary>
+	/// Tests that a border's width-less measure reports wrapped content at its natural width after
+	/// the border has been arranged narrow. The text used to wrap against the width that arrange
+	/// gave it, so a border measured this way stayed squeezed after its room grew (ktsu-dev/TUI#197).
+	/// </summary>
+	[TestMethod]
+	public void BorderElementWidthlessMeasureOfWrappedTextRewidensAfterANarrowArrange()
+	{
+		TextElement text = new("hello world foo") { WordWrap = true };
+		BorderElement border = [text];
+
+		border.Dimensions = new Dimensions(7, 6);
+		border.ArrangeChildren();
+		Assert.AreEqual(5, text.Dimensions.Width, "The narrow border should give the text five columns");
+
+		Assert.AreEqual(new Dimensions(17, 3), border.CalculateRequiredDimensions());
+	}
 }
